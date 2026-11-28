@@ -38,7 +38,6 @@ public:
 private slots:
     void onAddProduct();
     void onDescription();
-    void onRemoveItem();
     void onGenerateBill();
     void onHoldOrder();
     void onResumeOrder();
@@ -58,6 +57,7 @@ private:
     bool askBarcode(std::string& barcode);
     void showProduct(const Product& p);
     void setEditMode(bool on);
+    void removeItemByBarcode(const std::string& barcode);
 
     // the order of these members must match the constructor's initialiser list
     IProductRepository& products;

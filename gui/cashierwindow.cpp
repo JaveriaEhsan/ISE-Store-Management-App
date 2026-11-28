@@ -21,6 +21,12 @@
 #include <QFont>
 #include <QSignalBlocker>
 #include <QDoubleSpinBox>
+#include <QPainter>
+#include <QPen>
+#include <QPixmap>
+#include <QIcon>
+#include <QPolygonF>
+#include <QTimer>
 
 using namespace std;
 
@@ -35,6 +41,42 @@ static QTableWidgetItem* readOnly(const QString& text)
 static QString buttonStyle()
 {
     return "QPushButton { background-color: #1f3a5f; color: white }";
+}
+
+// A small trash can icon, drawn with lines
+static QIcon makeTrashIcon(const QColor& color, int size)
+{
+    const qreal dpr = 2.0;                           // sharp on high-resolution screens
+    QPixmap pm(int(size * dpr), int(size * dpr));
+    pm.fill(Qt::transparent);
+    pm.setDevicePixelRatio(dpr);
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, size / 12.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+
+    const qreal s = size;
+
+    // lid
+    p.drawLine(QPointF(s * 0.15, s * 0.25), QPointF(s * 0.85, s * 0.25));
+    // handle on the lid
+    p.drawLine(QPointF(s * 0.38, s * 0.25), QPointF(s * 0.38, s * 0.12));
+    p.drawLine(QPointF(s * 0.38, s * 0.12), QPointF(s * 0.62, s * 0.12));
+    p.drawLine(QPointF(s * 0.62, s * 0.12), QPointF(s * 0.62, s * 0.25));
+
+    // body
+    QPolygonF body;
+    body << QPointF(s * 0.25, s * 0.32) << QPointF(s * 0.75, s * 0.32)
+         << QPointF(s * 0.70, s * 0.88) << QPointF(s * 0.30, s * 0.88);
+    p.drawPolygon(body);
+
+    // two lines inside the body
+    p.drawLine(QPointF(s * 0.42, s * 0.45), QPointF(s * 0.42, s * 0.75));
+    p.drawLine(QPointF(s * 0.58, s * 0.45), QPointF(s * 0.58, s * 0.75));
+
+    p.end();
+    return QIcon(pm);
 }
 
 CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orders,
@@ -108,31 +150,36 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
 
     QPushButton* addButton = new QPushButton("Add Product to Bill", content);
     QPushButton* descButton = new QPushButton("Description", content);
-    QPushButton* removeButton = new QPushButton("Remove Item", content);
     editExistingButton = new QPushButton("Edit Existing Order", content);
     resumeButton = new QPushButton("Resume Held Order", content);
     addButton->setStyleSheet(buttonStyle());
     descButton->setStyleSheet(buttonStyle());
-    removeButton->setStyleSheet(buttonStyle());
     editExistingButton->setStyleSheet(buttonStyle());
     resumeButton->setStyleSheet(buttonStyle());
 
     QHBoxLayout* itemButtons = new QHBoxLayout();
     itemButtons->addWidget(addButton);
     itemButtons->addWidget(descButton);
-    itemButtons->addWidget(removeButton);
     itemButtons->addWidget(editExistingButton);
     itemButtons->addWidget(resumeButton);
 
-    table = new QTableWidget(0, 7, content);
+    // 7 columns of data + 1 column for the trash button
+    table = new QTableWidget(0, 8, content);
     table->setHorizontalHeaderLabels({ "Barcode", "Product", "Quantity",
                                        "Unit price", "Tax / unit", "Discount / unit",
-                                       "Total" });
+                                       "Total", " " });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setAlternatingRowColors(true);
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+
+    // all columns share the width, except the trash column, which stays small
+    QHeaderView* columnHeader = table->horizontalHeader();
+    columnHeader->setStretchLastSection(false);
+    columnHeader->setSectionResizeMode(QHeaderView::Stretch);
+    columnHeader->setSectionResizeMode(7, QHeaderView::Fixed);
+    table->setColumnWidth(7, 50);
+
     table->verticalHeader()->setVisible(false);
     table->verticalHeader()->setDefaultSectionSize(36);   // space for the spin box
     table->viewport()->installEventFilter(this);
@@ -169,7 +216,6 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     connect(backButton, &QPushButton::clicked, this, &CashierWindow::onBack);
     connect(addButton, &QPushButton::clicked, this, &CashierWindow::onAddProduct);
     connect(descButton, &QPushButton::clicked, this, &CashierWindow::onDescription);
-    connect(removeButton, &QPushButton::clicked, this, &CashierWindow::onRemoveItem);
     connect(resumeButton, &QPushButton::clicked, this, &CashierWindow::onResumeOrder);
     connect(billButton, &QPushButton::clicked, this, &CashierWindow::onGenerateBill);
     connect(holdButton, &QPushButton::clicked, this, &CashierWindow::onHoldOrder);
@@ -241,11 +287,25 @@ void CashierWindow::refreshTable()
             spin->setKeyboardTracking(false);              // typed value applies on Enter
             spin->setValue(it.quantity);
 
+            QPushButton *trashButton = new QPushButton();
+            trashButton->setIcon(makeTrashIcon(QColor("#c0392b"), 20));
+            trashButton->setIconSize(QSize(20, 20));
+            trashButton->setToolTip("Remove this item");
+            trashButton->setCursor(Qt::PointingHandCursor);
+            trashButton->setStyleSheet(
+                "QPushButton { border: none; background: transparent; }"
+                "QPushButton:hover { background: #fdecea; border-radius: 6px; }");
+
             string barcode = it.barcode;
             connect(spin, &QDoubleSpinBox::valueChanged, this,
                     [this, barcode, spin](double value) { onQuantitySpin(barcode, value, spin); });
 
+            connect(trashButton, &QPushButton::clicked, this, [this, barcode]() 
+            {
+                QTimer::singleShot(0, this, [this, barcode]() { removeItemByBarcode(barcode); }); });
+
             table->setCellWidget(row, 2, spin);
+            table->setCellWidget(row, 7, trashButton);
         }
 
         table->clearSelection();
@@ -441,20 +501,6 @@ void CashierWindow::onDescription()
         return;
     }
     showProduct(p);
-}
-
-void CashierWindow::onRemoveItem()
-{
-    const vector<BillItem>& items = service.getItems();
-    int row = table->currentRow();
-    if (table->selectedItems().isEmpty() || row < 0 || row >= (int)items.size())
-    {
-        QMessageBox::information(this, "Remove item", "Select an item in the table first.");
-        return;
-    }
-    string barcode = items[row].barcode;
-    service.removeItem(barcode);
-    refreshTable();
 }
 
 void CashierWindow::onQuantitySpin(const string& barcode, double value, QDoubleSpinBox* spin)
@@ -693,6 +739,12 @@ bool CashierWindow::startEdit(const string& orderId)
     setEditMode(!editingOrderId.empty());
     refreshTable();
     return true;
+}
+
+void CashierWindow::removeItemByBarcode(const std::string& barcode)
+{
+    service.removeItem(barcode);
+    refreshTable();                             // rebuilds the rows and updates the totals
 }
 
 // ---------- dialogs ----------
