@@ -14,6 +14,7 @@
 #include "data/BillDetailRepository.h"
 #include "data/ApprovalRepository.h"
 #include "services/OrderService.h"
+#include "camerawidget.h"
 
 class QLineEdit;
 class QTableWidget;
@@ -36,7 +37,8 @@ public:
     bool startEdit(const std::string& orderId);
 
 private slots:
-    void onAddProduct();
+    void onBarcodeScanned(const QString& barcode);   
+    void onTypedBarcode();
     void onDescription();
     void onGenerateBill();
     void onHoldOrder();
@@ -46,6 +48,8 @@ private slots:
     void onEditExisting();
 
 private:
+    void addByBarcode(const std::string& barcode);
+    void setScanMessage(const QString& text, bool good);
     void refreshTable();
     void showTotals();
     void resetScreen();
@@ -70,6 +74,10 @@ private:
     OrderService service;
     std::string editingOrderId;      // "" = normal order, else the paid order being edited
 
+    CameraWidget* camera;
+    QLabel* scanStatus;
+    QLineEdit* barcodeEdit;
+    bool busy = false;
     QLineEdit* nameEdit = nullptr;
     QLineEdit* contactEdit = nullptr;
     QTableWidget* table = nullptr;

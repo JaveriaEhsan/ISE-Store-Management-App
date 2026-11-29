@@ -15,6 +15,8 @@ class CameraWidget : public QWidget
 
 public:
     explicit CameraWidget(QWidget* parent = nullptr);
+    void setContinuous(bool on) { continuous = on; }
+    void setPreviewSize(int w, int h);
     ~CameraWidget();
 
 public slots:
@@ -37,6 +39,8 @@ private:
     std::string lastNumber;
     int sameCount = 0;
     int missCount = 0;
+    bool continuous = false;
+    int cooldown = 0;        // ticks to skip decoding after a scan
 };
 
 #endif

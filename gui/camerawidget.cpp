@@ -25,6 +25,11 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent)
     connect(timer, &QTimer::timeout, this, &CameraWidget::onTick);
 }
 
+void CameraWidget::setPreviewSize(int w, int h)
+{
+    view->setMinimumSize(w, h);
+}
+
 CameraWidget::~CameraWidget()
 {
     stop();
@@ -52,6 +57,7 @@ bool CameraWidget::start()
     lastNumber.clear();
     sameCount = 0;
     missCount = 0;
+    cooldown = 0;
     timer->start(30);                         // about 30 frames per second
     return true;
 }
@@ -73,10 +79,14 @@ void CameraWidget::onTick()
         return;
     }
 
-    // try to read a barcode from this frame
+    // try to read a barcode (skipped during the cooldown after a scan)
     string number;
     cv::Rect box;
-    bool found = scanner.tryDecode(frame, number, &box);
+    bool found = false;
+    if (cooldown > 0)
+        cooldown--;
+    else
+        found = scanner.tryDecode(frame, number, &box);
 
     if (found)
     {
@@ -85,7 +95,7 @@ void CameraWidget::onTick()
         else { lastNumber = number; sameCount = 1; }
         cv::rectangle(frame, box, cv::Scalar(0, 200, 0), 3);    // green box
     }
-    else if (++missCount > 10)     // tolerate a few bad frames, then start over
+    else if (++missCount > 10)
     {
         lastNumber.clear();
         sameCount = 0;
@@ -102,7 +112,16 @@ void CameraWidget::onTick()
     if (sameCount >= 3)
     {
         QString code = QString::fromStdString(lastNumber);
-        stop();
+        if (continuous)
+        {
+            lastNumber.clear();     // reset first: the slot may take a while
+            sameCount = 0;
+            cooldown = 50;          // about 1.5 seconds
+        }
+        else
+        {
+            stop();
+        }
         emit barcodeScanned(code);
     }
 }

@@ -6,6 +6,9 @@
 #include "heldordersdialog.h"
 #include "orderlistwindow.h"
 #include "models/order.h"
+#include "camerawidget.h"
+#include "barcode/encoder.h"     
+
 #include <algorithm>
 #include <QLineEdit>
 #include <QTableWidget>
@@ -84,11 +87,11 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
                              BillDetailRepository& billDetails, ISeasonRepository& seasons,
                              ApprovalRepository& approvals, QWidget* parent)
     : QWidget(parent), products(products), orders(orders),
-      orderDetails(orderDetails), bills(bills), 
+      orderDetails(orderDetails), bills(bills),
       billDetails(billDetails), seasons(seasons), approvals(approvals)
 {
     setWindowTitle("SmartPOS - Cashier");
-    resize(950, 620);
+    resize(1200, 660);
 
     // ---------- top bar ----------
     QWidget* header = new QWidget(this);
@@ -148,17 +151,45 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     form->addRow("Customer name:", nameEdit);
     form->addRow("Customer contact:", contactEdit);
 
-    QPushButton* addButton = new QPushButton("Add Product to Bill", content);
+    // ---------- left side: live camera and typed barcode ----------
+    camera = new CameraWidget(content);
+    camera->setContinuous(true);              // keeps scanning, adds products automatically
+    camera->setPreviewSize(340, 255);
+    camera->setFixedWidth(340);
+
+    scanStatus = new QLabel("Hold a barcode in front of the camera.", content);
+    scanStatus->setWordWrap(true);
+    scanStatus->setMinimumHeight(40);
+    scanStatus->setFixedWidth(340);
+
+    barcodeEdit = new QLineEdit(content);
+    barcodeEdit->setPlaceholderText("or type the 6-digit barcode");
+    barcodeEdit->setMaxLength(6);
+    
+    QPushButton* addTypedButton = new QPushButton("Add", content);
+    addTypedButton->setStyleSheet(buttonStyle());
+    addTypedButton->setCursor(Qt::PointingHandCursor);
+    addTypedButton->setFixedWidth(70);
+
+    QHBoxLayout* typedRow = new QHBoxLayout();
+    typedRow->addWidget(barcodeEdit, 1);
+    typedRow->addWidget(addTypedButton);
+
+    QVBoxLayout* left = new QVBoxLayout();
+    left->addWidget(camera);
+    left->addWidget(scanStatus);
+    left->addLayout(typedRow);
+    left->addStretch(1);
+
+    // ---------- right side: buttons, table, totals ----------
     QPushButton* descButton = new QPushButton("Description", content);
     editExistingButton = new QPushButton("Edit Existing Order", content);
     resumeButton = new QPushButton("Resume Held Order", content);
-    addButton->setStyleSheet(buttonStyle());
     descButton->setStyleSheet(buttonStyle());
     editExistingButton->setStyleSheet(buttonStyle());
     resumeButton->setStyleSheet(buttonStyle());
 
     QHBoxLayout* itemButtons = new QHBoxLayout();
-    itemButtons->addWidget(addButton);
     itemButtons->addWidget(descButton);
     itemButtons->addWidget(editExistingButton);
     itemButtons->addWidget(resumeButton);
@@ -187,6 +218,17 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     totalsLabel = new QLabel(content);
     totalsLabel->setTextFormat(Qt::RichText);
 
+    QVBoxLayout* right = new QVBoxLayout();
+    right->addLayout(itemButtons);
+    right->addWidget(table, 1);
+    right->addWidget(totalsLabel);
+
+    QHBoxLayout* middle = new QHBoxLayout();
+    middle->setSpacing(16);
+    middle->addLayout(left);
+    middle->addLayout(right, 1);
+
+    // ---------- bottom buttons ----------
     billButton = new QPushButton("Generate Bill", content);
     holdButton = new QPushButton("Hold Order", content);
     cancelButton = new QPushButton("Cancel Order", content);
@@ -201,9 +243,7 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     QVBoxLayout* contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(20, 16, 20, 16);
     contentLayout->addLayout(form);
-    contentLayout->addLayout(itemButtons);
-    contentLayout->addWidget(table);
-    contentLayout->addWidget(totalsLabel);
+    contentLayout->addLayout(middle, 1);
     contentLayout->addLayout(bottom);
 
     // ---------- whole window: header on top, content below ----------
@@ -214,7 +254,6 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     root->addWidget(content, 1);
 
     connect(backButton, &QPushButton::clicked, this, &CashierWindow::onBack);
-    connect(addButton, &QPushButton::clicked, this, &CashierWindow::onAddProduct);
     connect(descButton, &QPushButton::clicked, this, &CashierWindow::onDescription);
     connect(resumeButton, &QPushButton::clicked, this, &CashierWindow::onResumeOrder);
     connect(billButton, &QPushButton::clicked, this, &CashierWindow::onGenerateBill);
@@ -222,7 +261,18 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     connect(cancelButton, &QPushButton::clicked, this, &CashierWindow::onCancelOrder);
     connect(editExistingButton, &QPushButton::clicked, this, &CashierWindow::onEditExisting);
 
+    // camera and typed barcode
+    connect(camera, &CameraWidget::barcodeScanned, this, &CashierWindow::onBarcodeScanned);
+    connect(camera, &CameraWidget::cameraError, this, [this](const QString& message) {
+        setScanMessage(message + " Type the barcode below.", false);
+    });
+    connect(barcodeEdit, &QLineEdit::returnPressed, this, &CashierWindow::onTypedBarcode);
+    connect(addTypedButton, &QPushButton::clicked, this, &CashierWindow::onTypedBarcode);
+    connect(barcodeEdit, &QLineEdit::returnPressed, this, &CashierWindow::onTypedBarcode);
+
     refreshTable();
+
+    QTimer::singleShot(0, camera, &CameraWidget::start);   // start once the window is shown
 }
 
 // Clicking an empty area of the table clears the selection
@@ -445,37 +495,70 @@ void CashierWindow::onBack()
     close();  // the main window reappears
 }
 
-void CashierWindow::onAddProduct()
+void CashierWindow::setScanMessage(const QString& text, bool good)
 {
-    string barcode;
-    if (!askBarcode(barcode)) return;
+    scanStatus->setText(text);
+    scanStatus->setStyleSheet(good ? "color: #15952C; font-weight: bold;"
+                                   : "color: #C62828; font-weight: bold;");
+}
+
+void CashierWindow::onBarcodeScanned(const QString& barcode)
+{
+    addByBarcode(barcode.toStdString());
+}
+
+void CashierWindow::onTypedBarcode()
+{
+    string text = barcodeEdit->text().trimmed().toStdString();
+    barcodeEdit->clear();
+    barcodeEdit->setFocus();
+    if (!isvalidInput(text))
+    {
+        setScanMessage("Enter exactly 6 digits. The first digit cannot be 0.", false);
+        return;
+    }
+    addByBarcode(text);
+}
+
+// Adds one unit of the product. Messages go to the label under the camera, no popups.
+void CashierWindow::addByBarcode(const string& barcode)
+{
+    if (!isActiveWindow()) return;
+    if (busy) return;
+    busy = true;
+
+    products.load();
 
     Product p;
+    string error;
     if (!products.findByBarcode(barcode, p))
     {
-        showNotFound(barcode);
-        return;
+        setScanMessage("No product exists against barcode " +
+                       QString::fromStdString(barcode) + ".", false);
     }
-
-    string error;
-    if (!service.addItem(p, 1, error))     // quantity 1, edit it in the table
+    else if (!service.addItem(p, 1, error))
     {
-        QMessageBox::warning(this, "Cannot add", QString::fromStdString(error));
-        return;
+        setScanMessage(QString::fromStdString(error), false);
     }
-    refreshTable();
-
-    // select the row of this product, so the cashier can edit it right away
-    const vector<BillItem>& items = service.getItems();
-    for (size_t i = 0; i < items.size(); i++)
+    else
     {
-        if (items[i].barcode == barcode)
+        refreshTable();
+        setScanMessage("Added: " + QString::fromStdString(p.getName()), true);
+
+        // select the row so the quantity can be changed right away
+        const vector<BillItem>& items = service.getItems();
+        for (size_t i = 0; i < items.size(); i++)
         {
-            table->selectRow((int)i);
-            table->scrollToItem(table->item((int)i, 0));
-            break;
+            if (items[i].barcode == barcode)
+            {
+                table->selectRow((int)i);
+                table->scrollToItem(table->item((int)i, 0));
+                break;
+            }
         }
     }
+
+    busy = false;
 }
 
 void CashierWindow::onDescription()
@@ -751,10 +834,12 @@ void CashierWindow::removeItemByBarcode(const std::string& barcode)
 
 bool CashierWindow::askBarcode(string& barcode)
 {
+    camera->stop();                          // the dialog needs the camera
     ScanDialog dialog(this);
-    if (dialog.exec() != QDialog::Accepted) return false;
-    barcode = dialog.barcode().toStdString();
-    return true;
+    bool ok = (dialog.exec() == QDialog::Accepted);
+    if (ok) barcode = dialog.barcode().toStdString();
+    camera->start();                         // back to continuous scanning
+    return ok;
 }
 
 void CashierWindow::showProduct(const Product& p)
