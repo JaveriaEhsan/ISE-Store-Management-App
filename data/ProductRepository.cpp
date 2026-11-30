@@ -218,6 +218,11 @@ bool ProductRepository::parseLine(string line, Product& p, string& error) const
         error = "price must be greater than 0";
         return false;
     }
+    if (values[1] > values[0])
+    {
+        error = "tax cannot be more than the price";
+        return false;
+    }
     if (values[2] > values[0])
     {
         error = "discount cannot be more than the price";

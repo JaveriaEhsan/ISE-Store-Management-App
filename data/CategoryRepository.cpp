@@ -220,19 +220,23 @@ bool CategoryRepository::update(const Category& category, string& error)
     return false;
 }
 
-// The next free id: the biggest id in the file plus 1 (the first one is 10).
-// Returns "" if the ids are used up to 99.
+// The next free id goes up by ten: the next multiple of 10 after the biggest id
+// (the first one is 10). For example the biggest is 70, so the next one is 80.
+// When the top is used (nothing above 90), the first free id lower down is given.
+// Returns "" if all ids from 10 to 99 are used.
 string CategoryRepository::nextCategoryId()
 {
-    int biggest = 9;                       // so the first category is 10
-    for (const Category& c : getAll())
+    vector<Category> all = getAll();
+
+    int biggest = 0;
+    for (const Category& c : all)
     {
         bool twoDigits = c.categoryId.size() == 2 &&
             isdigit(static_cast<unsigned char>(c.categoryId[0])) &&
             isdigit(static_cast<unsigned char>(c.categoryId[1]));
         if (!twoDigits)
         {
-            continue;
+            continue;   // an id that is not 2 digits is ignored
         }
         int id = stoi(c.categoryId);
         if (id > biggest)
@@ -241,20 +245,28 @@ string CategoryRepository::nextCategoryId()
         }
     }
 
-    int next = biggest + 1;                // 80 -> 81, 90 -> 91
-    if (next > 99)
+    int next = (biggest / 10 + 1) * 10;   // 70 -> 80, 80 -> 90, 51 -> 60
+    if (next <= 99)
     {
-        // the top is used: look for a free id lower down
-        for (int id = 10; id <= 99; id++)
-        {
-            bool used = false;
-            for (const Category& c : getAll())
-            {
-                if (c.categoryId == to_string(id)) { used = true; break; }
-            }
-            if (!used) return to_string(id);
-        }
-        return "";                         // really all 10 to 99 are used
+        return to_string(next);
     }
-    return to_string(next);
+
+    // the top is used: look for a free id lower down
+    for (int id = 10; id <= 99; id++)
+    {
+        bool used = false;
+        for (const Category& c : all)
+        {
+            if (c.categoryId == to_string(id))
+            {
+                used = true;
+                break;
+            }
+        }
+        if (!used)
+        {
+            return to_string(id);
+        }
+    }
+    return "";   // really all 10 to 99 are used
 }
