@@ -54,19 +54,19 @@ AddProductDialog::AddProductDialog(IProductRepository& products,
     unitBox->addItems({ "count", "weight" });
 
     priceBox = new QDoubleSpinBox(this);
-    priceBox->setRange(0.0, 10000000.0);
+    priceBox->setRange(-10000000.0, 10000000.0);   // minus is allowed, onSave shows the message
     priceBox->setDecimals(2);
 
     taxBox = new QDoubleSpinBox(this);
-    taxBox->setRange(0.0, 10000000.0);
+    taxBox->setRange(-10000000.0, 10000000.0);
     taxBox->setDecimals(2);
 
     discountBox = new QDoubleSpinBox(this);
-    discountBox->setRange(0.0, 10000000.0);
+    discountBox->setRange(-10000000.0, 10000000.0);
     discountBox->setDecimals(2);
 
     quantityBox = new QDoubleSpinBox(this);
-    quantityBox->setRange(0.0, 10000000.0);
+    quantityBox->setRange(-10000000.0, 10000000.0);
     onUnitChanged();   // whole numbers for count, 3 decimals for weight
 
     QFormLayout* form = new QFormLayout();
@@ -231,6 +231,36 @@ void AddProductDialog::onSave()
     if (name.empty())
     {
         QMessageBox::warning(this, "Add product", "Enter the product name.");
+        return;
+    }
+    if (priceBox->value() <= 0)
+    {
+        QMessageBox::warning(this, "Add product", "The unit price must be greater than 0.");
+        return;
+    }
+    if (taxBox->value() < 0)
+    {
+        QMessageBox::warning(this, "Add product", "The tax cannot be negative.");
+        return;
+    }
+    if (discountBox->value() < 0)
+    {
+        QMessageBox::warning(this, "Add product", "The discount cannot be negative.");
+        return;
+    }
+    if (quantityBox->value() < 0)
+    {
+        QMessageBox::warning(this, "Add product", "The quantity cannot be negative.");
+        return;
+    }
+    if (taxBox->value() > priceBox->value())
+    {
+        QMessageBox::warning(this, "Add product", "The tax cannot be more than the unit price.");
+        return;
+    }
+    if (discountBox->value() > priceBox->value())
+    {
+        QMessageBox::warning(this, "Add product", "The discount cannot be more than the unit price.");
         return;
     }
 
