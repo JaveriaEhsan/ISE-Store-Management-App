@@ -13,33 +13,11 @@
 #include "data/CategoryRepository.h"
 #include "gui/mainwindow.h"
 using namespace std;
-#include <QCoreApplication>
-#include <QDir>
-#include <QFile>
 
-// Goes up from the exe folder until it finds Product.txt, and works from that folder.
-// This way the program finds its data files even when Visual Studio starts it from out/build.
-static void useProjectFolder()
-{
-    QDir dir(QCoreApplication::applicationDirPath());
-    for (int i = 0; i < 6; i++)
-    {
-        if (QFile::exists(dir.filePath("Product.txt")))
-        {
-            QDir::setCurrent(dir.absolutePath());
-            return;
-        }
-        if (!dir.cdUp())
-        {
-            return;
-        }
-    }
-}
 int main(int argc, char* argv[])
 {
-
     QApplication app(argc, argv);
-    useProjectFolder();
+
     // 1. load the products 
     ProductRepository products(PRODUCT_FILE);
     if (!products.load())
