@@ -33,17 +33,76 @@
 
 using namespace std;
 
-// A table cell the user cannot edit
-static QTableWidgetItem* readOnly(const QString& text)
+static const QString DEFAULT_CUSTOMER = "Walk In";
+
+static QTableWidgetItem* readOnly(const QString& text, Qt::Alignment align = Qt::AlignLeft | Qt::AlignVCenter)
 {
     QTableWidgetItem* item = new QTableWidgetItem(text);
     item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+    item->setTextAlignment(align);
     return item;
 }
 
-static QString buttonStyle()
+static QString buttonStyleBlue()
 {
-    return "QPushButton { background-color: #1f3a5f; color: white }";
+    return "QPushButton {"
+        "  background-color: #0e106f; color: white;"
+        "  font-size: 14px; font-weight: bold;"
+        "  border: 2px solid #060730; border-radius: 10px;"
+        "  padding: 7px 14px;"
+        "}";
+}
+
+// QString primaryButtonStyle()
+// {
+//     return "QPushButton {"
+//            "background-color: #1761D1; color: white;"
+//            "font-size: 18px; font-weight: bold; border-radius: 9px;"
+//            "}"
+//            "QPushButton:hover { background-color: #104AA9; }"
+//            "QPushButton:disabled { background-color: #A9B8D6; }";
+// }
+
+static QString buttonStyleBigBlue()
+{
+    return
+        "QPushButton {"
+        "  background-color: #1761D1; color: white;"
+        "  font-size: 18px; font-weight: bold;"
+        "  border: 2px solid #060730; border-radius: 10px;"
+        "  padding: 12px 28px;"
+        "}"
+        "QPushButton:hover   { background-color: #104AA9; }"
+        "QPushButton:pressed { background-color: #0e106f; }"
+        "QPushButton:disabled { background-color: #A9B8D6; border-color: #8a94a3; }";
+}
+
+static QString buttonStyleGreen()
+{
+    return
+        "QPushButton {" 
+        "  background-color: #1bb336; color: white;"
+        "  font-size: 18px; font-weight: bold;"
+        "  border: 2px solid #0e6f20; border-radius: 10px;"
+        "  padding: 12px 28px;"
+        "}"
+        "QPushButton:hover   { background-color: #15952C; }"
+        "QPushButton:pressed { background-color: #0e6f20; }"
+        "QPushButton:disabled { background-color: #A9B8D6; border-color: #8a94a3; }";
+}
+
+static QString buttonStyleRed()
+{
+    return
+        "QPushButton {"
+        "  background-color: #c0201d; color: white;"
+        "  font-size: 18px; font-weight: bold;"
+        "  border: 2px solid #7a1412; border-radius: 10px;"
+        "  padding: 12px 28px;"
+        "}"
+        "QPushButton:hover   { background-color: #a01b19; }"
+        "QPushButton:pressed { background-color: #7a1412; }"
+        "QPushButton:disabled { background-color: #A9B8D6; border-color: #8a94a3; }";
 }
 
 // A small trash can icon, drawn with lines
@@ -90,7 +149,7 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
       orderDetails(orderDetails), bills(bills),
       billDetails(billDetails), seasons(seasons), approvals(approvals)
 {
-    setWindowTitle("SmartPOS - Cashier");
+    setWindowTitle("Superstore POS - Cashier");
     resize(1200, 660);
 
     // ---------- top bar ----------
@@ -103,7 +162,7 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     headerLayout->setContentsMargins(28, 14, 28, 12);
     headerLayout->setSpacing(6);
 
-    QLabel* logo = new QLabel("SmartPOS", header);
+    QLabel* logo = new QLabel("Superstore POS", header);
     logo->setStyleSheet("color: white; font-size: 30px; font-weight: bold;");
 
     QLabel* badge = new QLabel("Cashier", header);
@@ -142,7 +201,9 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     content->setStyleSheet("QWidget#content { background-color: #F4F6FA; }");
 
     nameEdit = new QLineEdit(content);
-    nameEdit->setPlaceholderText("letters and spaces only");
+    nameEdit->setText(DEFAULT_CUSTOMER);
+    nameEdit->setPlaceholderText("Walk In, or type the customer's name");
+    nameEdit->selectAll();  
     contactEdit = new QLineEdit(content);
     contactEdit->setPlaceholderText("optional, 11 digits (03001234567)");
     contactEdit->setMaxLength(11);
@@ -167,7 +228,7 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     barcodeEdit->setMaxLength(6);
     
     QPushButton* addTypedButton = new QPushButton("Add", content);
-    addTypedButton->setStyleSheet(buttonStyle());
+    addTypedButton->setStyleSheet(buttonStyleBlue());
     addTypedButton->setCursor(Qt::PointingHandCursor);
     addTypedButton->setFixedWidth(70);
 
@@ -185,9 +246,9 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     QPushButton* descButton = new QPushButton("Description", content);
     editExistingButton = new QPushButton("Edit Existing Order", content);
     resumeButton = new QPushButton("Resume Held Order", content);
-    descButton->setStyleSheet(buttonStyle());
-    editExistingButton->setStyleSheet(buttonStyle());
-    resumeButton->setStyleSheet(buttonStyle());
+    descButton->setStyleSheet(buttonStyleBlue());
+    editExistingButton->setStyleSheet(buttonStyleBlue());
+    resumeButton->setStyleSheet(buttonStyleBlue());
 
     QHBoxLayout* itemButtons = new QHBoxLayout();
     itemButtons->addWidget(descButton);
@@ -197,19 +258,32 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     // 7 columns of data + 1 column for the trash button
     table = new QTableWidget(0, 8, content);
     table->setHorizontalHeaderLabels({ "Barcode", "Product", "Quantity",
-                                       "Unit price", "Tax / unit", "Discount / unit",
-                                       "Total", " " });
+                                       "Price", "Tax", "Discount", "Total", " " });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setAlternatingRowColors(true);
+    table->setStyleSheet(
+        "QTableWidget { background: white; alternate-background-color: #f4f7fc;"
+        "  gridline-color: transparent; border: 1px solid #dde3ee; border-radius: 6px;"
+        "  font-size: 14px; }"
+        "QTableWidget::item { padding: 4px 8px; border-bottom: 1px solid #eef1f6; }"
+        "QTableWidget::item:selected { background: #dbe7fb; color: #1f3a5f; }"
+        "QHeaderView::section { background: #1f3a5f; color: white; font-weight: bold;"
+        "  font-size: 13px; padding: 8px; border: none; }");
+    table->setShowGrid(false);
+    table->setFocusPolicy(Qt::NoFocus);
+    table->verticalHeader()->setDefaultSectionSize(40);
 
-    // all columns share the width, except the trash column, which stays small
     QHeaderView* columnHeader = table->horizontalHeader();
+    columnHeader->setSectionResizeMode(QHeaderView::ResizeToContents);
     columnHeader->setStretchLastSection(false);
-    columnHeader->setSectionResizeMode(QHeaderView::Stretch);
+    columnHeader->setSectionResizeMode(1, QHeaderView::Stretch);
+    columnHeader->setSectionResizeMode(2, QHeaderView::Fixed);
     columnHeader->setSectionResizeMode(7, QHeaderView::Fixed);
-    table->setColumnWidth(7, 50);
+    columnHeader->setMinimumSectionSize(70);
+    columnHeader->setDefaultAlignment(Qt::AlignCenter);
+    table->setColumnWidth(2, 110);
 
     table->verticalHeader()->setVisible(false);
     table->verticalHeader()->setDefaultSectionSize(36);   // space for the spin box
@@ -232,13 +306,15 @@ CashierWindow::CashierWindow(IProductRepository& products, OrderRepository& orde
     billButton = new QPushButton("Generate Bill", content);
     holdButton = new QPushButton("Hold Order", content);
     cancelButton = new QPushButton("Cancel Order", content);
-    billButton->setStyleSheet(buttonStyle());
-    holdButton->setStyleSheet(buttonStyle());
-    cancelButton->setStyleSheet(buttonStyle());
+    billButton->setStyleSheet(buttonStyleGreen());
+    billButton->setMinimumHeight(52);                 // taller than the other buttons
+    billButton->setCursor(Qt::PointingHandCursor);
+    holdButton->setStyleSheet(buttonStyleBigBlue());
+    cancelButton->setStyleSheet(buttonStyleRed());
     QHBoxLayout* bottom = new QHBoxLayout();
-    bottom->addWidget(billButton);
-    bottom->addWidget(holdButton);
-    bottom->addWidget(cancelButton);
+    bottom->addWidget(holdButton, 2);
+    bottom->addWidget(cancelButton, 2);
+    bottom->addWidget(billButton, 2);
 
     QVBoxLayout* contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(20, 16, 20, 16);
@@ -308,12 +384,14 @@ void CashierWindow::refreshTable()
             const BillItem& it = items[row];
             double lineTotal = (it.unitPrice - it.discountPerUnit + it.taxPerUnit) * it.quantity;
 
+            const Qt::Alignment right = Qt::AlignRight | Qt::AlignVCenter;
             table->setItem(row, 0, readOnly(QString::fromStdString(it.barcode)));
             table->setItem(row, 1, readOnly(QString::fromStdString(it.name)));
-            table->setItem(row, 2, readOnly(""));          // the spin box sits on top of this cell
-            table->setItem(row, 3, readOnly(QString::number(it.unitPrice, 'f', 2)));
-            table->setItem(row, 4, readOnly(QString::number(it.taxPerUnit, 'f', 2)));
-            table->setItem(row, 5, readOnly(QString::number(it.discountPerUnit, 'f', 2)));
+            table->setItem(row, 2, readOnly(""));        
+            table->setItem(row, 3, readOnly(QString::number(it.unitPrice, 'f', 2), right));
+            table->setItem(row, 4, readOnly(QString::number(it.taxPerUnit, 'f', 2), right));
+            table->setItem(row, 5, readOnly(QString::number(it.discountPerUnit, 'f', 2), right));
+            table->setItem(row, 6, readOnly(QString::number(lineTotal, 'f', 2), right));   
 
             QTableWidgetItem* totalItem = readOnly(QString::number(lineTotal, 'f', 2));
             totalItem->setFont(bold);
@@ -401,6 +479,9 @@ void CashierWindow::showTotals()
             .arg(seasonalLine)
             .arg(t.totalPayable, 0, 'f', 2)
             .arg(editInfo));
+    totalsLabel->setStyleSheet(
+    "QLabel { background: white; border: 1px solid #dde3ee; border-radius: 8px;"
+    "padding: 10px 14px; }");
 }
 
 void CashierWindow::resetScreen()
@@ -423,13 +504,11 @@ void CashierWindow::showNotFound(const string& barcode)
 // A name may contain only letters and spaces, and at least one letter
 bool CashierWindow::isValidName(const QString& name) const
 {
-    bool hasLetter = false;
     for (QChar c : name)
     {
-        if (c.isLetter()) hasLetter = true;
-        else if (!c.isSpace()) return false;
+        if (!c.isLetter() && !c.isSpace() && c!="." && c!="'") return false;
     }
-    return hasLetter;
+    return true;
 }
 
 // Contact is optional. If given, it must be exactly 11 digits (for example 03001234567)
@@ -444,15 +523,13 @@ bool CashierWindow::isValidContact(const QString& customerContact) const
     return true;
 }
 
-// Checks the name and contact boxes. Shows a message and returns false if invalid.
 bool CashierWindow::readCustomer(string& name, string& contact)
 {
     QString nameText = nameEdit->text().trimmed();
     if (nameText.isEmpty())
     {
-        QMessageBox::warning(this, "Customer", "Enter the customer name.");
-        nameEdit->setFocus();
-        return false;
+        nameText = DEFAULT_CUSTOMER;         
+        nameEdit->setText(nameText);
     }
     if (!isValidName(nameText))
     {
@@ -741,6 +818,12 @@ void CashierWindow::onResumeOrder()
 
 void CashierWindow::onCancelOrder()
 {
+    if (service.getItems().empty())
+    {
+        QMessageBox::warning(this, "Cancel order", "The order is empty.");
+        return;
+    }
+
     if (!editingOrderId.empty())
     {
         if (QMessageBox::question(this, "Cancel edit",
