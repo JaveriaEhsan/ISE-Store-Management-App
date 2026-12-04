@@ -43,7 +43,7 @@
 #include <QPen>
 #include <QPolygonF>
 #include <QtMath>
-
+#include <QScrollArea>
 #include <string>
 #include <vector>
 using namespace std;
@@ -324,6 +324,28 @@ ManagerWindow::ManagerWindow(QWidget *parent)
     setupUI();
 }
 
+// Dark header strip with a title and a small subtitle (same look as the Seasons page)
+QWidget *makePageHeader(const QString &title, const QString &subtitle)
+{
+    QWidget *header = new QWidget;
+    header->setFixedHeight(90);
+    header->setStyleSheet("background-color: #07143E;");
+
+    QVBoxLayout *lay = new QVBoxLayout(header);
+    lay->setContentsMargins(28, 14, 28, 12);
+    lay->setSpacing(4);
+
+    QLabel *t = new QLabel(title);
+    t->setStyleSheet("color: white; font-size: 26px; font-weight: bold;");
+
+    QLabel *s = new QLabel(subtitle);
+    s->setStyleSheet("color: white; font-size: 15px;");
+
+    lay->addWidget(t);
+    lay->addWidget(s);
+    return header;
+}
+
 void ManagerWindow::setRepository(IProductRepository *repo)
 {
     repository = repo;
@@ -599,9 +621,6 @@ QWidget *ManagerWindow::createDashboardPage()
     QPushButton *addProduct = new QPushButton("Add New Product");
     addProduct->setStyleSheet(primaryButtonStyle());
 
-    QPushButton *updateProduct = new QPushButton("Update Price / Quantity");
-    updateProduct->setStyleSheet(secondaryButtonStyle());
-
     QPushButton *openBarcodes = new QPushButton("View Barcode");
     openBarcodes->setStyleSheet(secondaryButtonStyle());
 
@@ -612,7 +631,7 @@ QWidget *ManagerWindow::createDashboardPage()
     openScan->setStyleSheet(secondaryButtonStyle());
 
     QPushButton *actionButtons[] = {
-        addProduct, updateProduct, openBarcodes, openInventory, openScan
+        addProduct,openBarcodes, openInventory, openScan
     };
 
     quickLayout->addWidget(quickHeading);
@@ -628,8 +647,6 @@ QWidget *ManagerWindow::createDashboardPage()
 
     connect(addProduct, &QPushButton::clicked,
             this, &ManagerWindow::showAddProduct);
-    connect(updateProduct, &QPushButton::clicked,
-            this, &ManagerWindow::showUpdateProduct);
     connect(openBarcodes, &QPushButton::clicked,
             this, &ManagerWindow::showBarcodes);
     connect(openInventory, &QPushButton::clicked,
@@ -643,19 +660,16 @@ QWidget *ManagerWindow::createDashboardPage()
 QWidget *ManagerWindow::createBarcodePage()
 {
     QWidget *page = new QWidget;
-    QVBoxLayout *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(18);
+    QVBoxLayout *outer = new QVBoxLayout(page);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
 
-    QLabel *heading = new QLabel("View Barcode");
-    heading->setStyleSheet(pageHeadingStyle());
+    outer->addWidget(makePageHeader(
+        "View Barcode", "Enter the 6-digit barcode of a product to see its barcode image"));
 
-    QLabel *description = new QLabel(
-        "Enter the 6-digit barcode of a product to see its barcode image");
-    description->setStyleSheet("font-size: 17px; color: #606878;");
-
-    layout->addWidget(heading);
-    layout->addWidget(description);
+    QWidget *body = new QWidget;
+    QVBoxLayout *panelOuter = new QVBoxLayout(body);
+    panelOuter->setContentsMargins(28, 20, 28, 20);
 
     QFrame *panel = new QFrame;
     panel->setObjectName("panel");
@@ -708,8 +722,9 @@ QWidget *ManagerWindow::createBarcodePage()
     panelLayout->addWidget(viewBarcodeButton);
     panelLayout->addWidget(preview);
 
-    layout->addWidget(panel);
-    layout->addStretch();
+    panelOuter->addWidget(panel);
+    panelOuter->addStretch();
+    outer->addWidget(body, 1);
 
     connect(viewBarcodeButton, &QPushButton::clicked,
             this, &ManagerWindow::viewBarcode);
@@ -719,6 +734,65 @@ QWidget *ManagerWindow::createBarcodePage()
             this, &ManagerWindow::productNumberChanged);
 
     return page;
+}
+
+void ManagerWindow::showEmbedded(QDialog *page, QPushButton *button,
+                                 const QString &title, const QString &subtitle)
+{
+    page->setWindowFlags(Qt::Widget);
+
+    QSize need = page->layout() ? page->layout()->totalMinimumSize()
+                                : page->minimumSizeHint();
+    page->setMinimumSize(need.expandedTo(page->minimumSize()));
+
+    QScrollArea *holder = new QScrollArea;
+    holder->setWidgetResizable(true);
+    holder->setFrameShape(QFrame::NoFrame);
+    holder->setWidget(page);
+
+    // a header on top when a title is given (pages with their own header pass none)
+    QWidget *wrapper = holder;
+    if (!title.isEmpty())
+    {
+        wrapper = new QWidget;
+        QVBoxLayout *wl = new QVBoxLayout(wrapper);
+        wl->setContentsMargins(0, 0, 0, 0);
+        wl->setSpacing(0);
+        wl->addWidget(makePageHeader(title, subtitle));
+        wl->addWidget(holder, 1);
+    }
+
+    pages->addWidget(wrapper);
+    pages->setCurrentWidget(wrapper);
+    page->show();
+
+    embedded = page;
+    embeddedHolder = wrapper;
+
+    if (button != nullptr)
+        button->setChecked(true);
+
+    connect(page, &QDialog::finished, this, [this, page]()
+    {
+        if (embedded != page)
+            return;
+
+        closeEmbedded();
+        updatePendingCount();
+        showDashboard();
+    });
+}
+void ManagerWindow::closeEmbedded()
+{
+    if (embedded == nullptr)
+        return;
+
+    QWidget *holder = embeddedHolder;
+    embedded = nullptr;
+    embeddedHolder = nullptr;
+
+    pages->removeWidget(holder);
+    holder->deleteLater();       // deletes the page inside it too
 }
 
 void ManagerWindow::resetBarcodePreview()
@@ -808,6 +882,9 @@ void ManagerWindow::viewBarcode()
 
 void ManagerWindow::syncSidebarSelection()
 {
+
+    if (embedded != nullptr)
+        return;          // an embedded page keeps its own button highlighted
     if (pages->currentWidget() == barcodePage)
         barcodesButton->setChecked(true);
     else
@@ -816,12 +893,14 @@ void ManagerWindow::syncSidebarSelection()
 
 void ManagerWindow::showDashboard()
 {
+    closeEmbedded();
     dashboardButton->setChecked(true);
     pages->setCurrentWidget(dashboardPage);
 }
 
 void ManagerWindow::showBarcodes()
 {
+    closeEmbedded();
     barcodesButton->setChecked(true);
     pages->setCurrentWidget(barcodePage);
     productNumberInput->setFocus();
@@ -829,20 +908,20 @@ void ManagerWindow::showBarcodes()
 
 void ManagerWindow::showInventory()
 {
+    closeEmbedded();
+
     if (repository == nullptr || categoryRepository == nullptr)
     {
         QMessageBox::information(
             this, "Inventory", "Inventory is not connected yet.");
-    }
-    else
-    {
-        InventoryWindow dialog(repository, categoryRepository, this);
-        dialog.exec();
+        syncSidebarSelection();
+        return;
     }
 
-    syncSidebarSelection();
+        showEmbedded(new InventoryWindow(repository, categoryRepository, pages),
+                 inventoryButton,
+                 "Inventory", "See every product, and double-click a cell to edit it");
 }
-
 // Add New Product: form -> Product.txt line -> barcode image
 void ManagerWindow::showAddProduct()
 {
@@ -1057,9 +1136,10 @@ void ManagerWindow::showProductScan()
     syncSidebarSelection();
 }
 
-// Seasons: add a season, switch it on or off
 void ManagerWindow::showSeasons()
 {
+    closeEmbedded();
+
     if (seasonRepository == nullptr)
     {
         QMessageBox::information(
@@ -1068,15 +1148,14 @@ void ManagerWindow::showSeasons()
         return;
     }
 
-    SeasonWindow dialog(*seasonRepository, this);
-    dialog.exec();
-
-    syncSidebarSelection();
+    showEmbedded(new SeasonWindow(*seasonRepository, pages), seasonsButton);
 }
 
 // Approvals: the cashier asked to edit a paid order, the manager approves or rejects it
 void ManagerWindow::showApprovals()
 {
+    closeEmbedded();
+
     if (approvalRepository == nullptr || orderRepository == nullptr
         || orderDetailRepository == nullptr || repository == nullptr
         || billRepository == nullptr || billDetailRepository == nullptr)
@@ -1086,19 +1165,20 @@ void ManagerWindow::showApprovals()
         syncSidebarSelection();
         return;
     }
+        ManagerApprovalDialog *page = new ManagerApprovalDialog(
+        *approvalRepository, *orderRepository, *orderDetailRepository,
+        *repository, *billRepository, *billDetailRepository, pages);
 
-    ManagerApprovalDialog dialog(*approvalRepository, *orderRepository,
-                                 *orderDetailRepository, *repository,
-                                 *billRepository, *billDetailRepository, this);
-    dialog.exec();
-
-    updatePendingCount();
-    syncSidebarSelection();
+    page->setMinimumSize(820, 600);     // never smaller than this, a scroll bar appears instead
+    showEmbedded(page, approvalsButton);
+    showEmbedded(new ManagerApprovalDialog(*approvalRepository, *orderRepository, *orderDetailRepository, *repository,*billRepository, *billDetailRepository, pages), approvalsButton);
 }
 
 // Reports: one report at a time (the window only shows what ReportService gives)
 void ManagerWindow::showReports()
 {
+    closeEmbedded();
+
     if (reportService == nullptr)
     {
         QMessageBox::information(
@@ -1107,10 +1187,7 @@ void ManagerWindow::showReports()
         return;
     }
 
-    ReportsWindow dialog(*reportService, this);
-    dialog.exec();
-
-    syncSidebarSelection();
+    showEmbedded(new ReportsWindow(*reportService, pages), reportsButton);
 }
 
 void ManagerWindow::setBillRepository(BillRepository* repo)

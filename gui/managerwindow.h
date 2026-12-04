@@ -21,6 +21,7 @@ class ApprovalRepository;
 class OrderRepository;
 class OrderDetailRepository;
 class ReportService;
+class QDialog;
 
 class ManagerWindow : public QMainWindow
 {
@@ -62,7 +63,13 @@ private:
     void syncSidebarSelection();
     void resetBarcodePreview();
     void updatePendingCount();       // shows how many requests wait for the manager
+    
+       void showEmbedded(QDialog *page, QPushButton *button,
+                      const QString &title = QString(), const QString &subtitle = QString());
+    void closeEmbedded();                                    // removes the open page
 
+    QDialog *embedded = nullptr;
+    QWidget *embeddedHolder = nullptr;      // the scroll area that holds the open page
     IProductRepository *repository;
     ISeasonRepository *seasonRepository = nullptr;
     ICategoryRepository *categoryRepository = nullptr;
