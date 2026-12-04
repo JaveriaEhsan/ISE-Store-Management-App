@@ -18,4 +18,8 @@ const double MAX_SPECIAL_DISCOUNT_PERCENT = 8.0;   // special discount cap
 const int PAID_ORDER_EDIT_DAYS = 7;                // paid orders editable within 7 days
 const int LOW_STOCK_LIMIT = 5;                     // low stock alert limit
 
+// ---------- discount names (used in the bill columns) ----------
+const std::string DISCOUNT_SEASONAL = "seasonal";
+const std::string DISCOUNT_SPECIAL = "special";
+
 #endif

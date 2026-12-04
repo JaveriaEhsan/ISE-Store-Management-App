@@ -4,10 +4,6 @@
 #include <string>
 #include "../config.h"   
 
-// Names the calculator uses to sort the discounts into the bill columns
-const std::string DISCOUNT_SEASONAL = "seasonal";
-const std::string DISCOUNT_SPECIAL = "special";
-
 // One kind of discount on the amount (without tax, after product discounts).
 // A new discount type is a new class; BillCalculator does not change.
 class IDiscountRule
