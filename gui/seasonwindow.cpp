@@ -156,7 +156,6 @@ SeasonWindow::SeasonWindow(ISeasonRepository& seasons, QWidget* parent)
     // a dialog has no maximize or minimize button by default, so add them
     setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint | Qt::WindowMinimizeButtonHint);
 
-    setMinimumSize(700, 560);
     resize(800, 700);
     setStyleSheet("QDialog { background-color: #F4F6FA; }");
 

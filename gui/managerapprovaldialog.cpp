@@ -71,11 +71,44 @@ ManagerApprovalDialog::ManagerApprovalDialog(ApprovalRepository& approvals,
     buttons->addWidget(refreshButton);
     buttons->addWidget(closeButton);
 
-    QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->addWidget(table, 1);
-    layout->addWidget(emptyLabel);
-    layout->addWidget(itemsLabel, 1);
-    layout->addLayout(buttons);
+  // dark header like the other manager pages (a window title is not visible when embedded)
+QWidget* header = new QWidget(this);
+header->setFixedHeight(90);
+header->setStyleSheet("background-color: #07143E;");
+
+QVBoxLayout* headerLayout = new QVBoxLayout(header);
+headerLayout->setContentsMargins(28, 14, 28, 12);
+headerLayout->setSpacing(4);
+
+QLabel* title = new QLabel("Approvals", header);
+title->setStyleSheet("color: white; font-size: 26px; font-weight: bold;");
+
+QLabel* subtitle = new QLabel("Approve or reject requests to edit a paid order", header);
+subtitle->setStyleSheet("color: white; font-size: 15px;");
+
+headerLayout->addWidget(title);
+headerLayout->addWidget(subtitle);
+
+// the content sits under the header, with space around it
+table->setMinimumHeight(220);
+emptyLabel->setMinimumHeight(40);
+itemsLabel->setMinimumHeight(110);
+itemsLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+
+QWidget* body = new QWidget(this);
+QVBoxLayout* bodyLayout = new QVBoxLayout(body);
+bodyLayout->setContentsMargins(28, 18, 28, 18);
+bodyLayout->setSpacing(12);
+bodyLayout->addWidget(table, 1);          // the table takes the free space
+bodyLayout->addWidget(emptyLabel);
+bodyLayout->addWidget(itemsLabel);
+bodyLayout->addLayout(buttons);
+
+QVBoxLayout* layout = new QVBoxLayout(this);
+layout->setContentsMargins(0, 0, 0, 0);
+layout->setSpacing(0);
+layout->addWidget(header);
+layout->addWidget(body, 1);
 
     connect(approveButton, &QPushButton::clicked, this, &ManagerApprovalDialog::approveClicked);
     connect(rejectButton, &QPushButton::clicked, this, &ManagerApprovalDialog::rejectClicked);
