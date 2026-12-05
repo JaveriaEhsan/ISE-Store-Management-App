@@ -2,48 +2,77 @@
 
 A standalone C++ desktop application for a small store to manage inventory
 and record sales with minimal typing. Cashiers scan barcodes with a camera
-to build orders and generate bills. Managers view products and barcodes and
-manage the inventory.
+to build orders and generate bills. Managers manage products, seasons, approvals and reports.
 
 ## Group Members
-- Ammara Ishtiaq - [Increment 2 role, e.g. Product model, ProductRepository, product and inventory screens]
-- Meerab Babar - [Increment 2 role, e.g. Order/Bill models and repositories, manager window]
-- Ayesha Javed - [Increment 2 role, e.g. BarcodeScanner, CameraWidget, ScanDialog]
-- Rimsha Mushtaq - [Increment 2 role, e.g. BillCalculator, OrderService, payment and bill dialogs]
+- Ayesha Javed - [role, e.g. Product model, ProductRepository, product and inventory screens]
+- Ammara Ishtiaq - [role, e.g. Order, Bill and Approval repositories, manager screens]
+- Rimsha Mushtaq - [role, e.g. BarcodeScanner, CameraWidget, Bill PDF, Reports]
+- Meerab Babar - [role, e.g. BillCalculator, OrderService, payment and bill dialogs]
 - Javeria Ehsan - Qt setup, CMake, main window, cashier window, integration, GitHub, testing and README
 
 ## Increments
 
 ### Increment 1: Barcode Generator and Reader
-- Generate a barcode from a 6-digit number (first digit not 0), show it and save it as an image.
+- Generate a barcode from a 6-digit number, show it and save it as an image.
 - Read a barcode image and show the 6-digit number.
 - The barcode table, encoder and decoder are written by us. OpenCV is used only for images.
 
 ### Increment 2: Point of Sale GUI
 - The whole system is a GUI (Qt 6 Widgets). Barcode reading is camera based, with a typed box as backup.
-- Scanning a barcode shows the product details stored in `Product.txt`.
 - The cashier records an order, generates a bill, and the order and bill are saved to text files.
+- Cashier can hold/resume an order.
 - The manager views barcodes, inventory, adds products and updates price and stock.
+
+### Increment 3: Discounts, Editing Orders, Approvals and Reports
+- Seasonal and special discounts on bills.
+- Editing of paid orders with manager approval.
+- Revised bills, bill PDF and manager reports.
 
 ## Features
 
 **Main window**
 - Cashier and Manager buttons, live date and time, number of products and low stock count.
+- Small badges: "pending" on Manager (requests waiting) and "approved" on Cashier (orders ready to edit).
 
 **Cashier**
 - Add Product to Bill: scan with the camera (or type the barcode). The product is added with quantity 1.
-- Change the quantity with the up/down arrows or by typing. Count products accept whole numbers, weight products accept up to 2 decimals. A quantity above the available stock is rejected.
+- Change the quantity in the table. Count products accept whole numbers, weight products accept up to 2 decimals. A quantity above the stock is rejected.
 - Description: shows the details of the selected product (or asks for a barcode if no row is selected).
 - Remove Item, Cancel Order and Back.
-- Customer name (letters and spaces only) and contact (optional, exactly 11 digits) are validated.
-- Hold Order: saves the current order as `on-hold` and starts a new one. Resume Held Order loads it back later.
-- Generate Bill: asks for payment mode, merchant and status, saves the order, order details and bill, reduces stock for paid orders, and shows the bill on screen.
+- Customer name defaults to "Walk In" and can be changed. Contact is optional (11 digits).
+- Hold Order and Resume Held Order.
+- Generate Bill: choose payment mode (cash, card, wallet), merchant (for card and wallet) and special discount (0 to 8 percent). The order, order details and bill are saved, stock is reduced and shows the bill on screen (can be downloaded as PDF).
+- Edit Existing Order: see the next section.
+
+**Editing a paid order**
+- The cashier opens Edit Existing Order. It lists paid orders from the last 7 days.
+- The cashier clicks Request Approval. The request is saved as pending.
+- The manager opens Approval Requests, sees the items of the order, and approves or rejects.
+- After approval, the cashier clicks Edit, changes the items and clicks Save Changes.
+- One approval allows one edit. After saving, the request becomes used.
+
+Held orders are edited through Resume and need no approval.
+
+**Bills after an edit**
+- The old bill is kept and marked edited. A new bill with a new bill id is created for the same order id.
+- The new bill and PDF show "REVISED - replaces bill X". The old bill shows "EDITED - replaced by bill Y".
+- Only the difference is paid: the cashier collects extra money if the new total is higher, or refunds if it is lower. The new bill stores the full figures.
+- Stock changes only by the difference in quantities.
+- If saving fails half way, the new bill is marked cancelled and the old records are restored.
 
 **Manager**
-- View Barcode: shows the barcode image of a product (recreated if missing).
-- Inventory: table of all products and any skipped lines.
-- Add New Product (also creates its barcode image) and Update Price / Quantity.
-- Product Scan: scan a barcode to view the product.
+- View Barcode, Inventory, Add New Product, Update Price / Quantity and Product Scan.
+- Seasons: add and manage seasonal discounts (name, dates, percent, active).
+- Approval Requests: approve or reject edit requests
+- Reports in table form: incomplete orders, completed orders, cash sales (daily, weekly, monthly, yearly or a chosen period), all sales with discounts, top ten most sold items, and top ten items with the most stock.
+- Bill PDF export.
+
+## Discount Rules
+- Product discount and tax are per unit, in PKR.
+- Seasonal discount: the highest active season whose dates include today. It is a percent of (total without tax - product discounts).
+- Special discount: chosen by the cashier, 0 to 8 percent, taken from the same amount.
+- Payable = total without tax - product discounts - seasonal - special + tax.
 
 ## How the Barcode Works
 - Each digit has a 7-bit pattern (1 = black bar, 0 = white bar).
@@ -52,19 +81,24 @@ manage the inventory.
 - For camera frames, the scanner finds the barcode region, reads several rows and decodes a noisy row. A number is accepted after it is read 3 times in a row.
 
 ## Data Files
-All files are in the project folder. Fields are separated by a single space, every line ends with `#`, and spaces inside names are written as `_`.
+All files are in the project folder. Fields are separated by a single space, every line ends with `#`, spaces inside names are written as `_`, and empty values are written as `-`. Dates are written as yyyy-MM-dd.
 
 | File | Content |
 |------|---------|
-| `Product.txt` | id, barcode, acronym (max 8), name, unit (count/weight), unit price, tax, discount, available quantity, barcode image path |
-| `Order.txt` | order id (8 digits, last two = day), date, time, customer name, contact (`-` if none), status (in-progress, on-hold, paid, archived), payment amount, payment mode, merchant |
+| `Product.txt` | id, category id, barcode, acronym (max 8), name, unit (count/weight), unit price, tax, discount, available quantity, barcode image path |
+| `PCategory.txt` | category id, name, acronym |
+| `Seasons.txt` | start date, end date, discount percent, status |
+| `Order.txt` | order id (8 digits, last two = day), date, time, customer name, contact (`-` if none), status, payment amount, payment mode, merchant |
 | `OrderDetail.txt` | order id, product id, product barcode, quantity (one line per product) |
-| `Bill.txt` | bill id (9 digits), customer name, order id, product acronyms, unit prices, discounts, quantities, total without tax, total tax, total discount, total payable, status |
+| `Bill.txt` | bill id, customer name, order id, total without tax, tax, product discount, payable, amount received, balance returned, status(paid, edited or cancelled), seasonal discount, special discount, date, time |
+| `BillDetail.txt` | bill id, acronym, unit price, quantity, discount (one line per product) |
+| `Approvals.txt` | request id, order id, request date and time, status (pending, approved, rejected, used), decision date and time |
 
-- In `Bill.txt`, one line is one bill. Acronyms, prices, discounts and quantities are lists separated by `|`, matched by position (for example `MILK|BREAD 280|150 10|0 2|1`).
+- In `Bill.txt`, one line is one bill. 
 - Tax and discount are per unit, in PKR.
 - Payable = total without tax - total discount + total tax.
-- `Order.txt`, `OrderDetail.txt` and `Bill.txt` are created by the program. `barcodes/` holds one image per product (`barcodes/<barcode>.png`).
+- `Order.txt`, `Approvals.txt`, `Seasons.txt`, `OrderDetail.txt` and `Bill.txt` are created by the program. `barcodes/` holds one image per product (`barcodes/<barcode>.png`).
+- Order ids, bill ids and request ids are unique.
 
 ## Design (SRP and OCP)
 
@@ -72,17 +106,29 @@ All files are in the project folder. Fields are separated by a single space, eve
 |--------|------|
 | `barcode/` | Encoder, decoder, drawer and reader from Increment 1 |
 | `camera/` | `BarcodeScanner` and `noisycameradecoder`: pixels to number |
-| `models/` | Plain data: `Product`, `Order`, `OrderDetail`, `Bill` |
+| `models/` | Plain data: `Product`, `Order`, `OrderDetail`, `Bill`, `Approval` |
 | `data/` | Repositories that read and write the text files, `IdGenerator`, `TextFormat` |
-| `services/` | Rules: `BillCalculator` (totals), `OrderService` (cart, stock checks, hold, resume, checkout) |
+| `services/` | Rules: `BillCalculator` (totals), `DiscountRules`, `OrderService` (cart, stock checks, hold, resume, checkout), `ReportService`, `DateUtil` |
 | `gui/` | Windows and dialogs |
 
 - `IProductRepository` is an interface, so the storage can change without touching the services or windows.
-- Services and repositories contain no `cin`, `cout` or Qt, so they can be reused and tested alone.
+- Rules live in services. Windows only show data and call the services.
+- A new discount type is a new class, and BillCalculator does not change.
+- All windows share one set of repository objects created in main.cpp.
+
+## Assumptions
+- The 7 days for editing are counted from the order date, which equals the payment date because orders are paid at billing. The check is made again when the edit is saved.
+- An edited order is priced again at current product prices and the current seasonal discount, as in a real return or exchange.
+- An edited order keeps its original date, so an edit does not extend the 7 days.
+- Cash sales and reports use the order date and the latest order amount. Edited (replaced) bills are not counted in sales totals.
+- "Completed" orders mean paid or archived. "Incomplete" means not paid and not archived.
+- Weekly reports mean the last 7 days including today. Monthly and yearly reports start from the 1st.
+- On an edit, the payment mode and special discount are entered again by the cashier.
+- Old bills read from file show the current product name, or the acronym if the product was deleted. 
 
 ## Requirements
 - C++17 compiler
-- Qt 6.5 or newer (Widgets)
+- Qt 6.5 or newer (Widgets, PDF support)
 - OpenCV 4.12.0 (other 4.x versions should also work)
 - CMake 3.16 or newer
 - A webcam (for camera scanning)
@@ -116,18 +162,28 @@ cmake --build build
 ```
 .
 |-- main.cpp              # starts the app, loads products, wires repositories
-|-- config.h              # data file names
+|-- config.h              # data file names and settings (for example the 7-day edit limit)
 |-- shared.h              # barcode constants
 |-- Product.txt           # sample products
+|-- Category.txt          # product categories
+|-- Seasons.txt           # seasonal discounts
+|-- Order.txt             # orders (created by the program)
+|-- OrderDetail.txt       # order lines (created by the program)
+|-- Bill.txt              # bills (created by the program)
+|-- BillDetail.txt        # bill lines (created by the program)
+|-- Approvals.txt         # edit requests (created by the program)
 |-- barcodes/             # barcode images of the products
 |-- barcode/              # encoder, decoder, drawer, reader
 |-- camera/               # barcodescanner, noisycameradecoder
-|-- models/               # product, order, orderDetail, bill
-|-- data/                 # repositories, IdGenerator, TextFormat
-|-- services/             # BillCalculator, OrderService
-|-- gui/                  # mainwindow, cashierwindow, managerwindow, inventorywindow,
-|                         # scandialog, camerawidget, productdialog, addproductdialog,
-|                         # paymentdialog, billdialog, heldordersdialog
+|-- models/               # product, category, season, order, orderDetail, bill, approval
+|-- data/                 # repositories (product, category, season, order, orderDetail,
+|                         # bill, billDetail, approval), IdGenerator, TextFormat
+|-- services/             # BillCalculator, DiscountRules, OrderService, ReportService, DateUtil
+|-- gui/                  # mainwindow, cashierwindow, orderlistwindow, managerwindow,
+|                         # managerapprovaldialog, seasonwindow, reportswindow,
+|                         # inventorywindow, scandialog, camerawidget, productdialog,
+|                         # addproductdialog, paymentdialog, billdialog, heldordersdialog,
+|                         # BillPdfExporter
 |-- CMakeLists.txt
 |-- .gitignore
 |-- README.md
@@ -156,3 +212,4 @@ cmake --build build
 - Camera scanning needs good light and a flat, straight barcode on a plain background. Tilt, glare and blur are not handled.
 - Camera access uses the first camera.
 - Do not edit the data files while the program is running.
+- Files are rewritten as a whole on update, which is fine for a small store but not for many users at once.
